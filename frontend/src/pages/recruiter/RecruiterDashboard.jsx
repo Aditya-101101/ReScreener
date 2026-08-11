@@ -1,6 +1,6 @@
 import React, { useState, useEffect, lazy, Suspense } from "react";
 import StatCard from "../../components/StatCard";
-import api from "../../api/axios";
+import recruiterApi from "../../api/recruiterApi";
 import Error from "../../components/Error";
 import { useNavigate } from "react-router-dom";
 const Job = lazy(() => import("../../components/Job"));
@@ -54,7 +54,7 @@ const RecruiterDashboard = () => {
 
   const getRecruiterData = async () => {
     try {
-      const response = await api.get(`/recruiter/data?page=${jobPage}`);
+      const response = await recruiterApi.getRecruiterData(jobPage);
       if (response.status === 200) {
         const recruiterData = response.data.recruiter;
         const paginationDetails = response.data.pagination;
@@ -106,7 +106,7 @@ const RecruiterDashboard = () => {
 
   const handleRecruiterLogout = async () => {
     try {
-      const response = await api.get("/recruiter/logout");
+      const response = await recruiterApi.logout();
       if (response.status === 200) {
         navigate("/");
       }
@@ -171,7 +171,7 @@ const RecruiterDashboard = () => {
     formData.append("jobCover", jobDetail.jobCover);
 
     try {
-      const response = await api.post("/recruiter/createJob", formData);
+      const response = await recruiterApi.createJob(formData);
       if (response.status === 201) {
         setContent("createJob");
         setJobDetail({

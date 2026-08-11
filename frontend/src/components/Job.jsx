@@ -1,5 +1,5 @@
-import React from 'react'
-import api from '../api/axios'
+import jobApi from '../api/jobApi'
+import recruiterApi from '../api/recruiterApi'
 import Error from './Error'
 import { useState, useEffect } from 'react'
 import Resume from './Resume'
@@ -20,7 +20,7 @@ const Job = ({ closeJob, job }) => {
 
   const getApplications = async () => {
     try {
-      const response = await api.get(`/jobs/applications?jobId=${job.id}&page=${applicationPage}`)
+      const response = await jobApi.getJobApplications(job.id, applicationPage)
       if (response.status === 200) {
         const paginationDetails = response.data.pagination
         setApplicationPageCount(paginationDetails.pageCount)
@@ -74,7 +74,7 @@ const Job = ({ closeJob, job }) => {
           jobId: job.id,
           setStatus: false
         }
-        const response = await api.patch('/recruiter/update', data)
+        const response = await recruiterApi.updateJobStatus(data)
         if (response.status === 200)
           alert("!! Job Closed Successfully !!")
       } catch (err) {

@@ -1,7 +1,7 @@
 import React from 'react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import api from '../../api/axios'
+import recruiterApi from '../../api/recruiterApi'
 import Error from '../../components/Error'
 
 const RecruiterSignUp = () => {
@@ -27,7 +27,7 @@ const RecruiterSignUp = () => {
     }
 
     try {
-      const response = await api.post('/recruiter/signup', recruiterData)
+      const response = await recruiterApi.register(recruiterData)
       if (response.status === 201) {
         console.log(response.data.recruiter)
 

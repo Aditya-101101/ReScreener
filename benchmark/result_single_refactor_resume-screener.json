@@ -1,0 +1,32 @@
+{
+  "branch": "refactor/resume-screener",
+  "timestamp": "2026-08-11T11:05:37.311Z",
+  "resumeUpload": {
+    "min": 922.33,
+    "median": 1070.26,
+    "avg": 1092.08,
+    "p95": 1469.2,
+    "max": 1469.2
+  },
+  "jobCreation": {
+    "min": 1133.23,
+    "median": 1283.38,
+    "avg": 1313.19,
+    "p95": 1856.89,
+    "max": 1856.89
+  },
+  "userDashboard": {
+    "min": 45.6,
+    "median": 53.05,
+    "avg": 54.92,
+    "p95": 79.52,
+    "max": 79.52
+  },
+  "recruiterDashboard": {
+    "min": 50.54,
+    "median": 76.51,
+    "avg": 97.16,
+    "p95": 223.25,
+    "max": 223.25
+  }
+}

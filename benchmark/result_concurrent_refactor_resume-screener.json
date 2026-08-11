@@ -1,0 +1,66 @@
+[
+  {
+    "branch": "refactor/resume-screener",
+    "concurrency": 1,
+    "rounds": 3,
+    "totalRequests": 3,
+    "successCount": 3,
+    "failureCount": 0,
+    "throughputReqSec": 1.01,
+    "latencies": {
+      "min": 964.42,
+      "median": 995.37,
+      "avg": 986.03,
+      "p95": 998.3,
+      "max": 998.3
+    }
+  },
+  {
+    "branch": "refactor/resume-screener",
+    "concurrency": 5,
+    "rounds": 3,
+    "totalRequests": 15,
+    "successCount": 15,
+    "failureCount": 0,
+    "throughputReqSec": 2.89,
+    "latencies": {
+      "min": 1099.66,
+      "median": 1484.99,
+      "avg": 1490.46,
+      "p95": 2352.49,
+      "max": 2352.49
+    }
+  },
+  {
+    "branch": "refactor/resume-screener",
+    "concurrency": 10,
+    "rounds": 3,
+    "totalRequests": 30,
+    "successCount": 30,
+    "failureCount": 0,
+    "throughputReqSec": 5.54,
+    "latencies": {
+      "min": 988.81,
+      "median": 1194.8,
+      "avg": 1326.19,
+      "p95": 2166.12,
+      "max": 2167.67
+    }
+  },
+  {
+    "branch": "refactor/resume-screener",
+    "concurrency": 20,
+    "rounds": 3,
+    "totalRequests": 60,
+    "successCount": 60,
+    "failureCount": 0,
+    "throughputReqSec": 4.68,
+    "latencies": {
+      "min": 1530.31,
+      "median": 2750.44,
+      "avg": 2583.14,
+      "p95": 3682.69,
+      "max": 5233.52
+    }
+  }
+]

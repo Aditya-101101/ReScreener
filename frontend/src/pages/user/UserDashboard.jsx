@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from "react";
 import StatCard from "../../components/StatCard";
-import api from "../../api/axios";
+import userApi from "../../api/userApi";
+import jobApi from "../../api/jobApi";
 import Error from "../../components/Error";
 import { useNavigate } from "react-router-dom";
 import { lazy, Suspense } from "react";
@@ -62,7 +63,7 @@ const UserDashboard = () => {
 
   const getUserData = async () => {
     try {
-      const response = await api.get(`/user/data?page=${applicationPage}`);
+      const response = await userApi.getUserData(applicationPage);
       if (response.status === 200) {
         const userData = response.data.user;
         const paginationDetails = response.data.pagination;
@@ -122,7 +123,7 @@ const UserDashboard = () => {
 
   const getJobs = async () => {
     try {
-      const response = await api.get(`/jobs/?page=${jobPage}`);
+      const response = await jobApi.getAllJobs(jobPage);
       if (response.status === 200) {
         const jobs = response.data.jobs;
         const paginationDetails = response.data.pagination;
@@ -155,7 +156,7 @@ const UserDashboard = () => {
 
   const handleUserLogout = async () => {
     try {
-      const response = await api.get("/user/logout");
+      const response = await userApi.logout();
       if (response.status === 200) {
         navigate("/");
       }

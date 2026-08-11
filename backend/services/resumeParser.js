@@ -43,7 +43,7 @@ function isSupportedResume(filePath, mimetype) {
 
 async function extractTextFromBuffer(buffer, fileType) {
     if (fileType === "pdf") {
-        const parsed = await pdfParse(buffer);
+        const parsed = await pdfParse(new Uint8Array(buffer));
         return parsed.text || "";
     }
     if (fileType === "docx") {

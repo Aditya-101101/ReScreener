@@ -1,7 +1,7 @@
 import React from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
-import api from '../../api/axios'
+import recruiterApi from '../../api/recruiterApi'
 import Error from '../../components/Error'
 
 const RecruiterLogin = () => {
@@ -20,7 +20,7 @@ const RecruiterLogin = () => {
       password
     }
     try {
-      const response = await api.post('/recruiter/login', data)
+      const response = await recruiterApi.login(data)
       if (response.status === 200) {
         console.log(response)
         navigate('/recruiter-dashboard')

@@ -1,0 +1,66 @@
+[
+  {
+    "branch": "main",
+    "concurrency": 1,
+    "rounds": 3,
+    "totalRequests": 3,
+    "successCount": 3,
+    "failureCount": 0,
+    "throughputReqSec": 0.58,
+    "latencies": {
+      "min": 1591.86,
+      "median": 1752.36,
+      "avg": 1748.24,
+      "p95": 1900.51,
+      "max": 1900.51
+    }
+  },
+  {
+    "branch": "main",
+    "concurrency": 5,
+    "rounds": 3,
+    "totalRequests": 15,
+    "successCount": 15,
+    "failureCount": 0,
+    "throughputReqSec": 2.41,
+    "latencies": {
+      "min": 1404.72,
+      "median": 1671.96,
+      "avg": 1850.86,
+      "p95": 3573.41,
+      "max": 3573.41
+    }
+  },
+  {
+    "branch": "main",
+    "concurrency": 10,
+    "rounds": 3,
+    "totalRequests": 30,
+    "successCount": 30,
+    "failureCount": 0,
+    "throughputReqSec": 2.6,
+    "latencies": {
+      "min": 1429.72,
+      "median": 2131.1,
+      "avg": 2217.86,
+      "p95": 3322.8,
+      "max": 5651.09
+    }
+  },
+  {
+    "branch": "main",
+    "concurrency": 20,
+    "rounds": 3,
+    "totalRequests": 60,
+    "successCount": 60,
+    "failureCount": 0,
+    "throughputReqSec": 5.12,
+    "latencies": {
+      "min": 2294.65,
+      "median": 2977.88,
+      "avg": 3039.98,
+      "p95": 3890.58,
+      "max": 4023.61
+    }
+  }
+]

@@ -1,7 +1,7 @@
 import React from 'react'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import api from '../../api/axios'
+import userApi from '../../api/userApi'
 import Error from '../../components/Error'
 
 const UserSignUp = () => {
@@ -26,7 +26,7 @@ const UserSignUp = () => {
         }
 
         try {
-            const response = await api.post('/user/signup', userData)
+            const response = await userApi.register(userData)
             if (response.status === 201) {
                 console.log(response.data.user)
 

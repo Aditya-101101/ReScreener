@@ -1,7 +1,7 @@
 import React from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useState } from 'react'
-import api from '../../api/axios'
+import userApi from '../../api/userApi'
 import Error from '../../components/Error'
 
 const UserLogin = () => {
@@ -20,7 +20,7 @@ const UserLogin = () => {
             password
         }
         try {
-            const response = await api.post('/user/login', data)
+            const response = await userApi.login(data)
             if (response.status === 200) {
                 // console.log(response)
                 navigate('/user-dashboard')

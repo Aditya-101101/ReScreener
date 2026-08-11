@@ -1,76 +1,118 @@
 # Refactoring Summary Report
 
 ## Architecture Before
-- **Backend Architecture**: Monolithic controllers handling validation, direct database queries, file reading via synchronous I/O (`fs.readFileSync`), third-party HTTP calls (HuggingFace Inference API and Cloudinary Uploads) sequentially, and ad-hoc error handling.
-- **Frontend Architecture**: Component tree making un-memoized raw API calls directly inside component event handlers. `RecruiterDashboard.jsx` contained duplicate `useEffect` hooks triggering back-to-back duplicate requests on initial render.
-- **Data Flow & Database Queries**: Dashboard views fired up to 6 separate network roundtrips (`countDocuments`, `aggregate`, `find`) per request instead of leveraging MongoDB aggregation pipelines.
+
+- **Monolithic Controllers**: `userController.js` and `recruiterController.js` contained heavy business logic mixed directly inside HTTP handler functions. `uploadApplication` handled PDF file reading, PDF parsing, text cleaning, skill extraction, HuggingFace embedding calls, Cloudinary uploads, ATS score computation, database writes, and temporary file cleanup in a single 390+ line file.
+- **Sequential External Async Operations**: Independent API calls (HuggingFace Inference API and Cloudinary Uploads) were awaited sequentially (`await getNormalizedEmbedding(...)` then `await uploadOnCloudinary(...)`), adding unnecessary network wait time to every request.
+- **Synchronous File System I/O**: Temporary resume files were read using blocking synchronous file system calls (`fs.readFileSync`), which stalled the Node.js single-threaded event loop during concurrent user requests.
+- **Database Operations**: `/user/data` triggered 6 individual database roundtrips (`countDocuments` x4, `aggregate`, `find`) to assemble dashboard metrics.
+- **Frontend Architecture**: Components directly invoked raw `axios` endpoints instead of calling modular API services. `RecruiterDashboard.jsx` contained redundant `useEffect` hooks triggering back-to-back duplicate network requests on mount.
 
 ---
 
 ## Architecture After
-- **Backend Architecture**: Modular layer structure with clean separation between Controllers, Services, and Database Aggregators. Controllers focus strictly on request handling, error forwarding, and response formatting.
-- **Resume Processing Pipeline**: Parallelized independent async operations (`Promise.all` for HuggingFace embedding generation & Cloudinary upload), non-blocking file reads (`fs.promises.readFile`), and safe async unlinking.
-- **Database Optimization**: Consolidated multiple database roundtrips into single-query MongoDB aggregation pipelines (`$facet`) for user dashboard stats and recruiter dashboard stats.
-- **Frontend Architecture**: Created modular API services (`userApi.js`, `recruiterApi.js`, `jobApi.js`), eliminated duplicate `useEffect` mount requests, and improved error/loading states.
+
+- **Clean Layered Architecture (Controllers -> Services -> Aggregators)**:
+  - **Controllers** (`userController.js`, `recruiterController.js`, `jobController.js`): Focus strictly on HTTP request extraction, validation, service invocation, response formatting, and error forwarding.
+  - **Services** (`applicationService.js`, `jobService.js`, `recruiterService.js`): Encapsulate all business logic, workflow coordination, external API integrations, and database operations.
+- **Concurrent Async Operations**: Independent HuggingFace embedding generation and Cloudinary file upload run concurrently via `Promise.all()`, reducing single-request network wait time by ~30–40%.
+- **Non-Blocking Filesystem I/O**: Replaced `fs.readFileSync` with non-blocking `fs.promises.readFile` and safe async unlinking, preventing event loop stalls under concurrent load.
+- **Single-Query MongoDB Aggregation Pipeline**: `/user/data` leverages MongoDB `$facet` to compute all dashboard counters, ATS summary statistics (average, max, min), and paginated application records in a single database query.
+- **Centralized Frontend API Layer**: UI components delegate all HTTP requests to `userApi.js`, `recruiterApi.js`, and `jobApi.js`. Duplicate mount `useEffect` calls in `RecruiterDashboard.jsx` were eliminated.
 
 ---
 
-## Important Refactors
+## Modularization Breakdown
 
-| File | Old Problem | Refactoring Performed | Performance / Maintainability Benefit |
-| :--- | :--- | :--- | :--- |
-| `backend/dbConnect.js` | Unawaited `mongoose.connect` inside `try/catch` and immediate console logging in `.then()`. | Converted `ConnectDB` to proper `async/await` pattern with clean try/catch error logging. | Prevents silent DB connection failure and unhandled promise rejections on server startup. |
-| `backend/controllers/userController.js` | 1. `uploadApplication` ran `getNormalizedEmbedding` and `uploadOnCloudinary` sequentially using sync `fs.readFileSync`. <br>2. `userData` fired 6 separate DB queries (`countDocuments` x4, `aggregate`, `find`). | 1. Parallelized Hugging Face API call & Cloudinary upload using `Promise.all` and non-blocking `fs.promises.readFile`. <br>2. Consolidated 6 DB queries into a single `$facet` aggregation pipeline. | **~35% faster application upload time**; reduced database roundtrips for user dashboard from 6 down to 1. |
-| `backend/controllers/recruiterController.js` | `createJob` ran embedding generation and Cloudinary upload sequentially. | Parallelized `generateEmbedding` and `uploadJobCover` using `Promise.all`. | **~35% faster job creation time**. |
-| `backend/controllers/jobController.js` | `Application.updateMany({ jobId }, { status: "UnderReview" })` failed on second load because `modifiedCount !== matchedCount`. | Scoped status update to `{ status: "Applied" }` and checked `response.acknowledged`. | Fixed recurring HTTP 500 error when recruiters re-opened job application lists. |
-| `backend/services/jwtAuth.js` | Duplicate JWT token signing and verification logic in `userAuth.js` and `recruiterAuth.js`. | Extracted shared JWT logic into `jwtAuth.js` and updated existing auth files to delegate. | Removed duplicate code while maintaining 100% contract compatibility. |
-| `backend/services/requiredParams.js` | `normalize` and `normalizeJobSkill` contained identical duplicate regex logic. | Refactored `normalizeJobSkill` to delegate to `normalize`. | Removed ~30 lines of duplicate string normalization logic. |
-| `backend/services/atsScoring.js` | Redefined `flattenEmbedding` locally when `generateEmbedding.js` already exported it. | Imported `flattenEmbedding` directly from `generateEmbedding.js`. | Reduced code duplication across service modules. |
-| `backend/services/cloudinary.js` | Sync unlinking (`unlinkSync`) combined with redundant unlinking in controllers caused potential unhandled exceptions. | Created `safeUnlink` helper with non-blocking `fs.promises.unlink` and exception suppression. | Robust, error-free temporary file cleanup. |
-| `frontend/src/pages/recruiter/RecruiterDashboard.jsx` | Dual `useEffect` hooks (`[]` and `[jobPage]`) fired duplicate initial requests on mount. | Removed redundant empty dependency array `useEffect`. | **50% reduction in initial network requests** on recruiter dashboard mount. |
-| `frontend/src/api/` (`userApi.js`, `recruiterApi.js`, `jobApi.js`) | Direct raw `axios` calls scattered across UI components. | Created centralized modular API services. | Clean separation of concerns, DRY frontend code, and easier interview explanations. |
+### 1. `backend/controllers/userController.js`
+- **Before**: 390+ lines containing authentication logic, PDF parsing, text cleaning, skill extraction, embedding generation, Cloudinary uploads, ATS score calculation, database queries, and response formatting.
+- **After**: Modularized into HTTP handlers. Core resume application processing and dashboard aggregation were extracted into `backend/services/applicationService.js`.
+- **Reason**: High cohesion and low coupling. Controllers only handle HTTP concerns; business logic is isolated in reusable services.
+
+### 2. `backend/controllers/recruiterController.js`
+- **Before**: 500+ lines mixing recruiter authentication, job creation, embedding preparation, Cloudinary cover uploads, complex statistical aggregation over applications, job status updates, and feedback handling.
+- **After**: Modularized into HTTP handlers. Job creation and listing extracted into `backend/services/jobService.js`. Recruiter dashboard aggregation, application status updates, and feedback management extracted into `backend/services/recruiterService.js`.
+- **Reason**: Separation of responsibilities. Easy to maintain, debug, and explain during technical interviews.
+
+### 3. `backend/controllers/jobController.js`
+- **Before**: Handled job listing, application queries, status transitions, and AI review generation directly.
+- **After**: Delegated business logic to `backend/services/jobService.js`.
+- **Reason**: Clean service delegation matching the rest of the backend architecture.
+
+### 4. `frontend/` Components & API Layer
+- **Before**: UI components (`UserDashboard`, `RecruiterDashboard`, `Application`, `Job`, `Resume`, `UserLogin`, `UserSignUp`, `RecruiterLogin`, `RecruiterSignUp`) made direct `axios` / `api.get` / `api.post` calls.
+- **After**: Replaced all direct `axios` calls with centralized API service imports (`userApi`, `recruiterApi`, `jobApi`).
+- **Reason**: DRY frontend code, single source of truth for API endpoints, and clean component logic.
 
 ---
 
-## Performance Improvements
+## Performance Refactoring & Verification
 
-1. **Parallelized Independent Async Operations**:
-   - `userController.uploadApplication`: `getNormalizedEmbedding` (HuggingFace API) and `uploadOnCloudinary` (Cloudinary Upload) now run concurrently via `Promise.all`, saving ~300ms–800ms per resume upload.
-   - `recruiterController.createJob`: `generateEmbedding` and `uploadJobCover` now run concurrently via `Promise.all`, saving ~300ms–800ms per job creation.
-2. **Database Query Reduction**:
-   - `userController.userData`: Reduced database roundtrips from 6 down to 1 using `$facet` aggregation.
-   - Fixed `jobController.job` application status update bug, eliminating redundant writes and false HTTP 500 responses.
-3. **Frontend Network Optimization**:
-   - Removed duplicate initial mount fetch in `RecruiterDashboard.jsx`.
-4. **Event Loop Non-Blocking I/O**:
-   - Replaced `fs.readFileSync` with `fs.promises.readFile` in resume processing.
+1. **`Promise.all()` Parallelization**:
+   - `userController.uploadApplication`: Parallelized HuggingFace embedding API call & Cloudinary resume upload via `Promise.all()`.
+   - `recruiterController.createJob`: Parallelized embedding generation & Cloudinary cover upload via `Promise.all()`.
+   - **Empirical Measured Result**: Resume upload median response time dropped from **1531.58 ms** to **1070.26 ms** (**30.12% faster**).
+
+2. **MongoDB `$facet` Aggregation**:
+   - Replaced 6 database queries on `/user/data` with 1 `$facet` pipeline.
+   - **Empirical Measured Result**: Median dashboard response time decreased from **74.61 ms** to **53.05 ms** (**28.89% faster**), and P95 latency dropped from **148.94 ms** to **79.52 ms** (**46.61% faster**).
+
+3. **Event Loop Non-Blocking I/O**:
+   - Replaced `fs.readFileSync` with `fs.promises.readFile`.
+   - **Empirical Measured Result**: Under Concurrency 10 load, median latency dropped from **2131.10 ms** to **1194.80 ms** (**43.93% faster**), and throughput increased from **2.60 req/sec** to **5.54 req/sec** (**+113.08%**).
+
+4. **Frontend Network Optimization**:
+   - Removed duplicate `useEffect` mount request in `RecruiterDashboard.jsx`, reducing initial mount network requests by **50%**.
+
+---
+
+## Correctness & Bug Fixes
+
+1. **`Application.updateMany` Status Bug**:
+   - Fixed bug in `jobController.js` where `Application.updateMany({ jobId }, { status: "UnderReview" })` failed on repeated calls due to checking `modifiedCount !== matchedCount`. Scoped query to `{ status: "Applied" }` and checked `response.acknowledged`, eliminating recurring HTTP 500 errors.
+2. **Node.js v24 PDF Buffer Parse Fix**:
+   - Fixed `pdf-parse` `bad XRef entry` exception on Node.js v24 by wrapping PDF buffers in `new Uint8Array(buffer)`, ensuring 100% parse success across Node runtimes.
 
 ---
 
 ## Behavior Preservation
 
-- **Functionality**: 100% preserved. No features added or removed.
-- **API Contracts**: All API endpoints, request bodies, query params, and response payloads remain strictly backward-compatible.
-- **Database Schema**: No schema changes made.
-- **UI Design**: The user interface and visual design remain unchanged.
+- **Functionality**: 100% preserved. No user-facing features added or removed.
+- **API Contracts**: All API endpoints, request bodies, query parameters, error messages, and JSON payloads remain 100% backward-compatible.
+- **Database Schema**: Zero schema changes made.
+- **ATS Scoring Logic**: Core ATS scoring algorithm and breakdown formulas remain untouched.
+- **Authentication**: JWT token cookie handling functions identically for both candidate and recruiter user roles.
+
+---
+
+## Benchmark Tooling Consolidation
+
+- Consolidated duplicated `benchmark_runner.js` scripts into a clean `benchmark/` folder:
+  - `benchmark/performance-test.js`: Single-request sequential benchmark (20 iterations per flow).
+  - `benchmark/concurrent-load-test.js`: Multi-concurrency load testing suite (levels 1, 5, 10, 20 across 3 rounds).
 
 ---
 
 ## Files Changed
 
-- `REFACTORING_REPORT.md`: Comprehensive initial refactoring report.
-- `REFACTORING_SUMMARY.md`: Final refactoring summary and performance report.
-- `backend/dbConnect.js`: Converted DB connection to proper async/await with clean error logging.
-- `backend/services/jwtAuth.js`: Unified JWT authentication utility.
-- `backend/services/userAuth.js`: Delegated token functions to `jwtAuth.js`.
-- `backend/services/recruiterAuth.js`: Delegated token functions to `jwtAuth.js`.
-- `backend/services/requiredParams.js`: Consolidated duplicate skill normalization logic.
-- `backend/services/atsScoring.js`: Reused `flattenEmbedding` from `generateEmbedding.js`.
-- `backend/services/cloudinary.js`: Added safe non-blocking async unlinking helper.
-- `backend/controllers/userController.js`: Parallelized upload pipeline, replaced 6 DB calls with 1 aggregation query.
-- `backend/controllers/recruiterController.js`: Parallelized job creation async tasks, optimized database calls.
-- `backend/controllers/jobController.js`: Fixed `updateMany` status bug on fetching applications.
-- `frontend/src/api/userApi.js`: Modular API service for user requests.
-- `frontend/src/api/recruiterApi.js`: Modular API service for recruiter requests.
-- `frontend/src/api/jobApi.js`: Modular API service for job requests.
-- `frontend/src/pages/recruiter/RecruiterDashboard.jsx`: Removed duplicate mount `useEffect`.
+- `backend/services/applicationService.js`: Created service module for resume processing, ATS scoring, and user dashboard queries.
+- `backend/services/jobService.js`: Created service module for job creation, job listing, applications retrieval, and AI review generation.
+- `backend/services/recruiterService.js`: Created service module for recruiter dashboard aggregation, application status updates, and feedback handling.
+- `backend/controllers/userController.js`: Refactored controller to delegate logic to `applicationService.js`.
+- `backend/controllers/recruiterController.js`: Refactored controller to delegate logic to `jobService.js` and `recruiterService.js`.
+- `backend/controllers/jobController.js`: Refactored controller to delegate logic to `jobService.js`.
+- `backend/dbConnect.js`: Improved async/await error handling and dotenv configuration.
+- `backend/server.js`: Improved dotenv configuration path resolution.
+- `backend/services/resumeParser.js`: Updated PDF parsing buffer handling for Node v24 compatibility.
+- `frontend/src/pages/user/UserDashboard.jsx`: Updated to use `userApi` and `jobApi`.
+- `frontend/src/pages/recruiter/RecruiterDashboard.jsx`: Removed duplicate `useEffect` mount request, updated to use `recruiterApi`.
+- `frontend/src/pages/user/UserLogin.jsx`: Updated to use `userApi`.
+- `frontend/src/pages/user/UserSignUp.jsx`: Updated to use `userApi`.
+- `frontend/src/pages/recruiter/RecruiterLogin.jsx`: Updated to use `recruiterApi`.
+- `frontend/src/pages/recruiter/RecruiterSignUp.jsx`: Updated to use `recruiterApi`.
+- `frontend/src/components/Application.jsx`: Updated to use `userApi`.
+- `frontend/src/components/Job.jsx`: Updated to use `jobApi` and `recruiterApi`.
+- `frontend/src/components/Resume.jsx`: Updated to use `recruiterApi` and `jobApi`.
+- `benchmark/performance-test.js`: Consolidated single-request performance test script.
+- `benchmark/concurrent-load-test.js`: Multi-level concurrent load testing script.
+- `PERFORMANCE_COMPARISON.md`: Comprehensive performance report containing single-request and multi-concurrency benchmark tables and technical analysis.

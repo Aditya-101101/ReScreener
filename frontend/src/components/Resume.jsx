@@ -1,8 +1,8 @@
-import React, { useEffect } from 'react'
-import api from '../api/axios'
+import React, { useEffect, useState } from 'react'
+import recruiterApi from '../api/recruiterApi'
+import jobApi from '../api/jobApi'
 import Error from './Error'
 import AtsExplanation from './AtsExplanation'
-import { useState } from 'react'
 
 
 const Resume = ({ closeResume, Application }) => {
@@ -29,7 +29,7 @@ const Resume = ({ closeResume, Application }) => {
       applicationId: Application._id
     }
     try {
-      const response = await api.post('/recruiter/feedback', data)
+      const response = await recruiterApi.submitFeedback(data)
       if (response.status === 201) {
         alert('feedback submitted successfully')
         setFeedback("")
@@ -54,7 +54,7 @@ const Resume = ({ closeResume, Application }) => {
   const handleGetReview = async () => {
     const data = { application: Application }
     try {
-      const response = await api.post('/jobs/application-review', data)
+      const response = await jobApi.generateReview(data)
       if (response.status === 201) {
         // console.log(response.data.review)
         setReview(response.data.review)
@@ -88,7 +88,7 @@ const Resume = ({ closeResume, Application }) => {
       applicationStatus: status
     }
     try {
-      const response = await api.patch('/recruiter/update-applicationStatus', data)
+      const response = await recruiterApi.updateApplicationStatus(data)
       if (response.status === 200) {
         alert(`Application ${status} Successfully!`)
       }

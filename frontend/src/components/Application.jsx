@@ -1,5 +1,5 @@
 import React from 'react'
-import api from '../api/axios'
+import userApi from '../api/userApi'
 import Error from './Error'
 import { useState } from 'react'
 import Loading from './Loading'
@@ -32,7 +32,7 @@ const Application = ({ job, closeApplication }) => {
         data.append("resume", resume)
         data.append("jobId", job.id)
         try {
-            const response = await api.post('/user/application', data)
+            const response = await userApi.submitApplication(data)
             if (response.status === 201) {
                 closeApplication()
             }

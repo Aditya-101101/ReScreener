@@ -1,5 +1,7 @@
 const express = require("express");
 const dotenv = require("dotenv");
+const path = require("path");
+dotenv.config({ path: path.join(__dirname, '.env') });
 const { ConnectDB } = require("./dbConnect");
 const app = express();
 const userRoute = require("./routes/user");
@@ -10,7 +12,6 @@ const cookieParser = require("cookie-parser");
 const cors = require("cors");
 const { checkRecruiterAuth } = require("./middlewares/recruiterAuthentication");
 const { redirectController } = require("./controllers/redirectController");
-dotenv.config();
 
 const PORT = process.env.PORT || 5000;
 ConnectDB();

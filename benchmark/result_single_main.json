@@ -1,0 +1,32 @@
+{
+  "branch": "main",
+  "timestamp": "2026-08-11T11:10:48.989Z",
+  "resumeUpload": {
+    "min": 1277.03,
+    "median": 1531.58,
+    "avg": 1518.72,
+    "p95": 1871.96,
+    "max": 1871.96
+  },
+  "jobCreation": {
+    "min": 1493.37,
+    "median": 1617.09,
+    "avg": 1661.54,
+    "p95": 2098.88,
+    "max": 2098.88
+  },
+  "userDashboard": {
+    "min": 58.09,
+    "median": 74.61,
+    "avg": 83.06,
+    "p95": 148.94,
+    "max": 148.94
+  },
+  "recruiterDashboard": {
+    "min": 57.04,
+    "median": 84.04,
+    "avg": 85.97,
+    "p95": 133.6,
+    "max": 133.6
+  }
+}
