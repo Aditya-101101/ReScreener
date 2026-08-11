@@ -156,13 +156,6 @@ const createJob = async (req, res) => {
             experienceRequired: expReq
         })
 
-        // console.log(jobEmbeddingData)
-        const jobEmbedding = await generateEmbedding(jobEmbeddingData)
-
-        if (!jobEmbedding || !Array.isArray(jobEmbedding))
-            return res.status(409).json({ message: "Some error occured" })
-        // console.log(jobEmbedding)
-
         if (!jobCover.mimetype.startsWith("image/")) {
             return res.status(400).json({ message: "Invalid file type" });
         }
@@ -171,11 +164,16 @@ const createJob = async (req, res) => {
             return res.status(400).json({ message: "File too large (max 5MB)" });
         }
 
+        const filePath = path.resolve(jobCover.path);
 
-        const filePath = path.resolve(jobCover.path)
+        const [jobEmbedding, uploaded] = await Promise.all([
+            generateEmbedding(jobEmbeddingData),
+            uploadJobCover(filePath)
+        ]);
 
-        const uploaded = await uploadJobCover(filePath)
-        // console.log(uploaded)
+        if (!jobEmbedding || !Array.isArray(jobEmbedding))
+            return res.status(409).json({ message: "Some error occured" });
+
         if (!uploaded?.secure_url)
             return res.status(500).json({ message: "Job Cover upload failed" });
 
@@ -187,7 +185,7 @@ const createJob = async (req, res) => {
             jobCover: uploaded.secure_url || null,
             createdBy: recruiter.id,
             embedding: jobEmbedding
-        })
+        });
 
         const jobData = {
             title: job.title,
@@ -195,9 +193,9 @@ const createJob = async (req, res) => {
             skillsRequired: job.skillsRequired,
             experienceRequired: job.experienceRequired,
             jobCover: job.jobCover,
-        }
+        };
 
-        return res.status(201).json({ job: jobData, message: "Job created Successfully!" })
+        return res.status(201).json({ job: jobData, message: "Job created Successfully!" });
 
     } catch (err) {
         console.error("JOB CREATION ERROR:", err);
@@ -210,13 +208,19 @@ const createJob = async (req, res) => {
 
         return res.status(500).json({
             message: "Failed to create job!"
-        })
+        });
     } finally {
-        if (jobCover?.path && fs.existsSync(jobCover.path)) {
-            await fs.promises.unlink(jobCover.path)
+        if (jobCover?.path) {
+            try {
+                if (fs.existsSync(jobCover.path)) {
+                    await fs.promises.unlink(jobCover.path);
+                }
+            } catch {
+                // Ignore cleanup error if file was already unlinked by uploadJobCover
+            }
         }
     }
-}
+};
 
 const JOBS_PER_PAGE = Number(process.env.JOBS_PER_PAGE)
 

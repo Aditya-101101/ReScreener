@@ -84,9 +84,9 @@ const job = async (req, res) => {
             }
         ).sort({ atsScore: -1 }).populate("submittedBy", { name: 1, email: 1 }).skip(skip).limit(APPLICATIONS_PER_PAGE)
 
-        const response = await Application.updateMany({ jobId: jobId }, { status: "UnderReview" })
+        const response = await Application.updateMany({ jobId: jobId, status: "Applied" }, { status: "UnderReview" })
 
-        if (response.modifiedCount !== response.matchedCount)
+        if (!response.acknowledged)
             return res.status(500).json({ message: "Error updating Status!" })
 
         const [applicationCount, applications] = await Promise.all([applicationCountPromise, applicationsPromise])

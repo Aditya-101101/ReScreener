@@ -5,11 +5,11 @@ const MONGO_URI = process.env.MONGO_URI
 
 const ConnectDB = async () => {
     try {
-        mongoose.connect(`${MONGO_URI}`)
-            .then(console.log("Mongo database connected successfully"))
+        await mongoose.connect(MONGO_URI);
+        console.log("Mongo database connected successfully");
     } catch (err) {
-        console.log("error connecting database: ", err.message)
+        console.error("Error connecting database: ", err.message);
     }
-}
+};
 
 module.exports = { ConnectDB }

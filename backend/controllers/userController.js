@@ -128,15 +128,13 @@ const uploadApplication = async (req, res) => {
         return res.status(400).json({ message: "Only PDF files are allowed!" });
 
     try {
+        const [job, alreadyApplied] = await Promise.all([
+            Job.findOne({ _id: jobId, status: true }),
+            Application.findOne({ jobId, submittedBy: user.id })
+        ]);
 
-        const job = await Job.findOne({ _id: jobId, status: true });
         if (!job)
             return res.status(404).json({ message: "Job not found!" });
-
-        const alreadyApplied = await Application.findOne({
-            jobId,
-            submittedBy: user.id
-        });
 
         if (alreadyApplied)
             return res.status(409).json({
@@ -146,17 +144,17 @@ const uploadApplication = async (req, res) => {
         if (!Array.isArray(job.embedding) || job.embedding.length === 0)
             return res.status(500).json({ message: "Job embedding missing!" });
 
-        const filePath = path.resolve(resume.path)
+        const filePath = path.resolve(resume.path);
 
-        let buffer
+        let buffer;
         try {
-            buffer = fs.readFileSync(filePath);
+            buffer = await fs.promises.readFile(filePath);
         } catch (err) {
             console.error("FILE READ ERROR:", err);
             return res.status(500).json({ message: "Failed to read resume file" });
         }
 
-        let parsedResume
+        let parsedResume;
         try {
             parsedResume = await pdfParse(buffer);
         } catch (err) {
@@ -165,62 +163,52 @@ const uploadApplication = async (req, res) => {
         }
 
         const text = parsedResume.text;
-        // console.log("TEXT LENGTH:", text?.length);
 
         if (!text || text.length < 100)
             return res.status(400).json({
                 message: "Invalid or scanned resume PDF"
             });
 
-
-
         const cleanedText = cleanResumeText(text);
 
-        let resumeJson = {}
-        let extracted
+        let extracted;
         try {
-            extracted = await extractSkillsAndExperience(
-                cleanedText
-            )
-            // console.log(extracted)
+            extracted = await extractSkillsAndExperience(cleanedText);
         } catch (err) {
             console.error("Extraction error:", err);
             return res.status(500).json({
                 message: "Failed to extract resume data"
             });
         }
-        resumeJson.skills = extracted.skills;
-        resumeJson.experience = extracted.experience;
 
-
-        resumeJson.skills = Array.isArray(resumeJson.skills)
-            ? [...new Set(resumeJson.skills.map(s => s.toLowerCase()))]
+        const candidateSkills = Array.isArray(extracted.skills)
+            ? [...new Set(extracted.skills.map(s => s.toLowerCase()))]
             : [];
 
-        const exp = Number(resumeJson.experience);
-        resumeJson.experience =
-            Number.isFinite(exp) && exp >= 0 && exp <= 30 ? exp : 0;
+        const exp = Number(extracted.experience);
+        const candidateExperience = Number.isFinite(exp) && exp >= 0 && exp <= 30 ? exp : 0;
 
-        const resumeEmbedding = await getNormalizedEmbedding(cleanedText);
+        const [resumeEmbedding, uploaded] = await Promise.all([
+            getNormalizedEmbedding(cleanedText),
+            uploadOnCloudinary(filePath)
+        ]);
+
+        if (!uploaded?.secure_url)
+            return res.status(500).json({ message: "Resume upload failed" });
 
         const atsResult = calculateAtsScore({
             resumeText: cleanedText,
-            candidateSkills: resumeJson.skills,
-            candidateExperience: resumeJson.experience,
+            candidateSkills,
+            candidateExperience,
             resumeEmbedding,
             job,
         });
 
-        const uploaded = await uploadOnCloudinary(filePath);
-        // console.log(uploaded)
-        if (!uploaded?.secure_url)
-            return res.status(500).json({ message: "Resume upload failed" });
-
         const application = await Application.create({
             jobId,
             submittedBy: user.id,
-            skills: resumeJson.skills,
-            experience: resumeJson.experience,
+            skills: candidateSkills,
+            experience: candidateExperience,
             resume: uploaded.secure_url,
             atsScore: atsResult.score,
             atsBreakdown: atsResult.breakdown,
@@ -256,92 +244,141 @@ const uploadApplication = async (req, res) => {
             message: "Failed to submit application!"
         });
     } finally {
-        if (resume?.path && fs.existsSync(resume.path)) {
-            await fs.promises.unlink(resume.path);
+        if (resume?.path) {
+            try {
+                if (fs.existsSync(resume.path)) {
+                    await fs.promises.unlink(resume.path);
+                }
+            } catch {
+                // Ignore cleanup error if file was already unlinked by uploadOnCloudinary
+            }
         }
     }
 };
 
 
-const APPLICATIONS_PER_PAGE = Number(process.env.APPLICATIONS_PER_PAGE)
+const APPLICATIONS_PER_PAGE = Number(process.env.APPLICATIONS_PER_PAGE) || 10;
 
 const userData = async (req, res) => {
-    const user = req.user
-    const page = Math.max(1, req.query.page || 1)
+    const user = req.user;
+    const page = Math.max(1, Number(req.query.page) || 1);
 
-    const query = {}
     if (!user)
-        return res.status(401).json({ message: "Unauthenticated!" })
+        return res.status(401).json({ message: "Unauthenticated!" });
 
     try {
-        const skip = (page - 1) * APPLICATIONS_PER_PAGE
+        const skip = (page - 1) * APPLICATIONS_PER_PAGE;
         const userObjectId = new mongoose.Types.ObjectId(user.id);
 
-        const atsScoresPromise = Application.aggregate([
+        const aggregateResult = await Application.aggregate([
             { $match: { submittedBy: userObjectId } },
             {
-                $group: {
-                    _id: null,
-                    avgAts: { $avg: "$atsScore" },
-                    maxAts: { $max: "$atsScore" },
-                    minAts: { $min: "$atsScore" }
+                $facet: {
+                    stats: [
+                        {
+                            $group: {
+                                _id: null,
+                                totalCount: { $sum: 1 },
+                                acceptedCount: {
+                                    $sum: { $cond: [{ $eq: ["$status", "Accepted"] }, 1, 0] }
+                                },
+                                rejectedCount: {
+                                    $sum: { $cond: [{ $eq: ["$status", "Rejected"] }, 1, 0] }
+                                },
+                                underReviewCount: {
+                                    $sum: { $cond: [{ $eq: ["$status", "UnderReview"] }, 1, 0] }
+                                },
+                                avgAts: { $avg: "$atsScore" },
+                                maxAts: { $max: "$atsScore" },
+                                minAts: { $min: "$atsScore" }
+                            }
+                        }
+                    ],
+                    applications: [
+                        { $sort: { atsScore: -1, createdAt: -1 } },
+                        { $skip: skip },
+                        { $limit: APPLICATIONS_PER_PAGE },
+                        {
+                            $lookup: {
+                                from: "jobs",
+                                localField: "jobId",
+                                foreignField: "_id",
+                                as: "jobId"
+                            }
+                        },
+                        { $unwind: { path: "$jobId", preserveNullAndEmptyArrays: true } },
+                        {
+                            $lookup: {
+                                from: "feedbacks",
+                                localField: "feedback",
+                                foreignField: "_id",
+                                as: "feedback"
+                            }
+                        },
+                        { $unwind: { path: "$feedback", preserveNullAndEmptyArrays: true } }
+                    ]
                 }
             }
         ]);
 
-        const applicationCountPromise = Application.countDocuments({ submittedBy: user.id })
-        const acceptedCountPromise = Application.countDocuments({ submittedBy: user.id, status: "Accepted" })
-        const rejectedCountPromise = Application.countDocuments({ submittedBy: user.id, status: "Rejected" })
-        const underReviewCountPromise = Application.countDocuments({ submittedBy: user.id, status: "UnderReview" })
-        const applicationsPromise = Application.find({ submittedBy: user.id }).sort({ atsScore: -1, createdAt: -1 }).populate('jobId', 'title desc').populate('feedback', 'feedback applicationId').skip(skip).limit(APPLICATIONS_PER_PAGE).lean()
-
-        const [applicationCount, applications, acceptedCount, rejectedCount, underReviewCount, atsScores] = await Promise.all([applicationCountPromise, applicationsPromise, acceptedCountPromise, rejectedCountPromise, underReviewCountPromise, atsScoresPromise])
-
-        const atsStats = atsScores[0] || {
+        const facetData = aggregateResult[0] || { stats: [], applications: [] };
+        const stats = facetData.stats[0] || {
+            totalCount: 0,
+            acceptedCount: 0,
+            rejectedCount: 0,
+            underReviewCount: 0,
             avgAts: 0,
             maxAts: 0,
             minAts: 0
         };
 
-        // console.log(atsStats)
-
-        const userData = {
+        const userDataObj = {
             id: user.id,
             name: user.name,
             email: user.email,
             userAvatar: user.userAvatar,
-            avgScore: atsStats.avgAts,
-            highestScore: atsStats.maxAts,
-            lowestScore: atsStats.minAts,
-        }
+            avgScore: stats.avgAts,
+            highestScore: stats.maxAts,
+            lowestScore: stats.minAts,
+        };
 
-        const applicationsData = applications.map(application => ({
+        const applicationsData = facetData.applications.map(application => ({
             id: application._id,
             skills: application.skills,
             experience: application.experience,
-            jobId: application.jobId,
+            jobId: application.jobId ? {
+                _id: application.jobId._id,
+                title: application.jobId.title,
+                desc: application.jobId.desc
+            } : null,
             atsScore: application.atsScore,
             atsBreakdown: application.atsBreakdown,
             atsExplanation: application.atsExplanation,
             status: application.status,
             resume: application.resume,
-            feedback: application.feedback
-        }))
+            feedback: application.feedback ? {
+                _id: application.feedback._id,
+                feedback: application.feedback.feedback,
+                applicationId: application.feedback.applicationId
+            } : null
+        }));
 
-        const pageCount = Math.ceil(applicationCount / APPLICATIONS_PER_PAGE)
+        const applicationCount = stats.totalCount;
+        const pageCount = Math.ceil(applicationCount / APPLICATIONS_PER_PAGE) || 1;
 
         const pagination = {
-            applicationCount,
-            underReviewCount,
-            acceptedCount,
-            rejectedCount,
+            applicationCount: stats.totalCount,
+            underReviewCount: stats.underReviewCount,
+            acceptedCount: stats.acceptedCount,
+            rejectedCount: stats.rejectedCount,
             pageCount
-        }
-        return res.status(200).json({ user: userData, applications: applicationsData, pagination })
+        };
+
+        return res.status(200).json({ user: userDataObj, applications: applicationsData, pagination });
     } catch (err) {
-        return res.status(500).json({ message: err.message })
+        return res.status(500).json({ message: err.message });
     }
-}
+};
 
 const userController = {
     registerUser,
@@ -349,6 +386,6 @@ const userController = {
     logoutUser,
     uploadApplication,
     userData
-}
+};
 
-module.exports = { userController }
+module.exports = { userController };

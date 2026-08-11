@@ -10,6 +10,17 @@ cloudinary.config({
     api_secret: process.env.CLOUDINARY_API_SECRET
 });
 
+const safeUnlink = async (filePath) => {
+    if (!filePath) return;
+    try {
+        if (fs.existsSync(filePath)) {
+            await fs.promises.unlink(filePath);
+        }
+    } catch {
+        // Ignore unlinking errors if file is already deleted
+    }
+};
+
 const uploadOnCloudinary = async (localFilePath) => {
     try {
         if (!localFilePath) return null;
@@ -25,16 +36,10 @@ const uploadOnCloudinary = async (localFilePath) => {
         if (ext === "pdf") options.format = "pdf";
 
         const response = await cloudinary.uploader.upload(localFilePath, options);
-
-        if (fs.existsSync(localFilePath)) {
-            fs.unlinkSync(localFilePath);
-        }
-
+        await safeUnlink(localFilePath);
         return response;
     } catch (err) {
-        if (fs.existsSync(localFilePath)) {
-            fs.unlinkSync(localFilePath);
-        }
+        await safeUnlink(localFilePath);
         console.error("Cloudinary upload failed:", err);
         return null;
     }
@@ -52,17 +57,12 @@ const uploadJobCover = async (localFilePath) => {
             ]
         });
 
-        await fs.promises.unlink(localFilePath);
-
+        await safeUnlink(localFilePath);
         return response;
-
     } catch (err) {
-        if (fs.existsSync(localFilePath)) {
-            await fs.promises.unlink(localFilePath);
-        }
+        await safeUnlink(localFilePath);
         throw err;
     }
 };
 
-
-module.exports = { uploadOnCloudinary, uploadJobCover }
+module.exports = { uploadOnCloudinary, uploadJobCover };

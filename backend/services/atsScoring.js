@@ -1,5 +1,6 @@
 const { checkSimilarity } = require("./checkSimilarity");
 const { normalizeJobSkills } = require("./requiredParams");
+const { flattenEmbedding } = require("./generateEmbedding");
 
 const WEIGHTS = {
     skills: 40,
@@ -22,23 +23,6 @@ const EDUCATION_LEVELS = [
     { level: 2, patterns: [/\bdiploma\b/, /\bassociate\b/] },
     { level: 1, patterns: [/\bhigh\s*school\b/, /\b12th\b/, /\b10th\b/, /\bhsc\b/, /\bssc\b/] },
 ];
-
-function flattenEmbedding(data) {
-    if (!Array.isArray(data)) return null;
-    if (data.length === 0) return null;
-    if (typeof data[0] === "number") return data;
-    if (Array.isArray(data[0])) {
-        const vectors = data.filter(Array.isArray);
-        if (!vectors.length) return null;
-        const dim = vectors[0].length;
-        const averaged = new Array(dim).fill(0);
-        for (const vec of vectors) {
-            for (let i = 0; i < dim; i++) averaged[i] += vec[i];
-        }
-        return averaged.map((v) => v / vectors.length);
-    }
-    return null;
-}
 
 function analyzeSkillMatches(candidateSkills, jobSkills) {
     const originalSkills = jobSkills || [];

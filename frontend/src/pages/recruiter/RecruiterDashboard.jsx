@@ -102,10 +102,6 @@ const RecruiterDashboard = () => {
 
   useEffect(() => {
     getRecruiterData();
-  }, []);
-
-  useEffect(() => {
-    getRecruiterData();
   }, [jobPage]);
 
   const handleRecruiterLogout = async () => {
