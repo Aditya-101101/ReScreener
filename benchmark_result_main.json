@@ -1,0 +1,91 @@
+{
+  "branch": "main",
+  "resumeUpload": {
+    "total": {
+      "min": 1334.03,
+      "median": 1694.78,
+      "avg": 1635.56,
+      "p95": 1794.96,
+      "max": 1794.96
+    },
+    "fileAndParse": {
+      "min": 3.71,
+      "median": 5.5,
+      "avg": 5.45,
+      "p95": 7.96,
+      "max": 7.96
+    },
+    "extraction": {
+      "min": 0.42,
+      "median": 0.47,
+      "avg": 0.47,
+      "p95": 0.53,
+      "max": 0.53
+    },
+    "huggingFace": {
+      "min": 353.48,
+      "median": 402.39,
+      "avg": 413.84,
+      "p95": 534.87,
+      "max": 534.87
+    },
+    "cloudinary": {
+      "min": 737.09,
+      "median": 1009.6,
+      "avg": 961.09,
+      "p95": 1081.41,
+      "max": 1081.41
+    },
+    "dbTotal": {
+      "min": 188.59,
+      "median": 281.05,
+      "avg": 246.79,
+      "p95": 327.49,
+      "max": 327.49
+    }
+  },
+  "jobCreation": {
+    "total": {
+      "min": 1407.55,
+      "median": 1653.77,
+      "avg": 1663.73,
+      "p95": 2005.14,
+      "max": 2005.14
+    },
+    "huggingFace": {
+      "min": 342.45,
+      "median": 409.92,
+      "avg": 423.08,
+      "p95": 576.06,
+      "max": 576.06
+    },
+    "cloudinary": {
+      "min": 977.71,
+      "median": 1160.57,
+      "avg": 1160.33,
+      "p95": 1311.89,
+      "max": 1311.89
+    },
+    "dbWrite": {
+      "min": 50.65,
+      "median": 58.36,
+      "avg": 74.05,
+      "p95": 196.79,
+      "max": 196.79
+    }
+  },
+  "userDashboard": {
+    "min": 49.78,
+    "median": 53.81,
+    "avg": 70.52,
+    "p95": 147.76,
+    "max": 147.76
+  },
+  "recruiterDashboard": {
+    "min": 54.6,
+    "median": 91.39,
+    "avg": 110.62,
+    "p95": 551.5,
+    "max": 551.5
+  }
+}
